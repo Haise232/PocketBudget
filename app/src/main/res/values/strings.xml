@@ -27,6 +27,8 @@
     <string name="home_empty_subtitle">Pulsa el botón flotante para añadir el primero</string>
     <string name="home_add_expense">Añadir gasto</string>
     <string name="home_swipe_delete">Eliminar</string>
+    <string name="home_expense_deleted">Gasto eliminado</string>
+    <string name="home_undo">Deshacer</string>
     <string name="expense_amount_negative">-%1$s</string>
     <string name="expense_subtitle">%1$s • %2$s</string>
     <string name="expense_recurring_badge">Fijo</string>
@@ -36,6 +38,7 @@
     <string name="budget_dialog_label">Nuevo presupuesto (€)</string>
     <string name="action_save">Guardar</string>
     <string name="action_cancel">Cancelar</string>
+    <string name="budget_dialog_error">Introduce un importe válido (0 o más, máximo 1.000.000)</string>
 
     <!-- Formulario de gasto -->
     <string name="form_title_new">Nuevo gasto</string>
@@ -47,6 +50,7 @@
     <string name="form_select_category">Selecciona una categoría</string>
     <string name="form_recurring_label">Gasto fijo (se repite cada mes)</string>
     <string name="form_error">⚠️ Introduce una descripción y una cantidad válida mayor que 0.</string>
+    <string name="form_description_error">La descripción no puede estar vacía</string>
     <string name="form_save_new">Guardar gasto</string>
     <string name="form_save_edit">Guardar cambios</string>
 
@@ -70,4 +74,5 @@
     <string name="stats_by_category">Desglose por categorías</string>
     <string name="stats_empty">No hay datos disponibles para estadísticas.</string>
     <string name="stats_percent_of_total">%1$d%% del total gastado</string>
+    <string name="stats_category_title">%1$s  %2$s</string>
 </resources>

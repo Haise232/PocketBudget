@@ -16,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -101,11 +103,18 @@ fun PocketBudgetNav(viewModel: BudgetViewModel) {
             startDestination = Screen.Home.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(Screen.Home.route) {
+            composable(Screen.Home.route) { backStackEntry ->
                 HomeScreen(
                     viewModel = viewModel,
-                    onNavigateToAdd = { navController.navigate(Screen.ExpenseForm.createRoute()) },
-                    onExpenseClick = { id -> navController.navigate(Screen.ExpenseDetail.createRoute(id)) }
+                    // dropUnlessResumed: ignora pulsaciones mientras la pantalla está en transición
+                    // (evita navegar dos veces con un doble toque)
+                    onNavigateToAdd = dropUnlessResumed { navController.navigate(Screen.ExpenseForm.createRoute()) },
+                    onExpenseClick = { id ->
+                        // Misma idea, comprobada a mano porque este callback recibe el id
+                        if (backStackEntry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                            navController.navigate(Screen.ExpenseDetail.createRoute(id))
+                        }
+                    }
                 )
             }
 
@@ -118,8 +127,12 @@ fun PocketBudgetNav(viewModel: BudgetViewModel) {
                 ExpenseDetailScreen(
                     expenseId = expenseId,
                     viewModel = viewModel,
-                    onNavigateBack = { navController.popBackStack() },
-                    onEdit = { id -> navController.navigate(Screen.ExpenseForm.createRoute(id)) }
+                    onNavigateBack = dropUnlessResumed { navController.popBackStack() },
+                    onEdit = { id ->
+                        if (backStackEntry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                            navController.navigate(Screen.ExpenseForm.createRoute(id))
+                        }
+                    }
                 )
             }
 
@@ -135,7 +148,7 @@ fun PocketBudgetNav(viewModel: BudgetViewModel) {
                 ExpenseFormScreen(
                     expenseId = expenseId,
                     viewModel = viewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = dropUnlessResumed { navController.popBackStack() }
                 )
             }
 

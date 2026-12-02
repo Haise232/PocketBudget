@@ -36,7 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +83,7 @@ fun ExpenseDetailScreen(
             if (expense == null) DetailState.NotFound else DetailState.Loaded(expense)
         }
     }
-    val state by stateFlow.collectAsState(initial = DetailState.Loading)
+    val state by stateFlow.collectAsStateWithLifecycle(initialValue = DetailState.Loading)
 
     ExpenseDetailContent(
         state = state,
@@ -177,7 +178,8 @@ private fun ExpenseDetailContent(
                                     modifier = Modifier.size(52.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text(text = category.emoji, fontSize = 26.sp)
+                                        // Emoji decorativo: se oculta a lectores de pantalla
+                                        Text(text = category.emoji, fontSize = 26.sp, modifier = Modifier.clearAndSetSemantics {})
                                     }
                                 }
                                 Text(

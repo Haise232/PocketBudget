@@ -36,6 +36,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -45,15 +49,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +72,11 @@ import com.example.pocketbudget.data.ExpenseCategory
 import com.example.pocketbudget.data.ExpenseEntity
 import com.example.pocketbudget.ui.theme.PocketBudgetTheme
 import com.example.pocketbudget.ui.util.formatCurrency
+import com.example.pocketbudget.ui.util.formatAmountForInput
 import com.example.pocketbudget.ui.util.formatDate
+import com.example.pocketbudget.ui.util.parseAmount
 import com.example.pocketbudget.ui.viewmodel.BudgetViewModel
+import kotlinx.coroutines.launch
 
 /**
  * Pantalla principal: resumen del presupuesto + lista de gastos (LazyColumn).
@@ -78,10 +88,10 @@ fun HomeScreen(
     onNavigateToAdd: () -> Unit,
     onExpenseClick: (Long) -> Unit
 ) {
-    val expenses by viewModel.expenses.collectAsState()
-    val monthlyBudget by viewModel.monthlyBudget.collectAsState()
-    val totalSpent by viewModel.totalSpent.collectAsState()
-    val remainingBudget by viewModel.remainingBudget.collectAsState()
+    val expenses by viewModel.expenses.collectAsStateWithLifecycle()
+    val monthlyBudget by viewModel.monthlyBudget.collectAsStateWithLifecycle()
+    val totalSpent by viewModel.totalSpent.collectAsStateWithLifecycle()
+    val remainingBudget by viewModel.remainingBudget.collectAsStateWithLifecycle()
 
     HomeScreenContent(
         expenses = expenses,
@@ -91,6 +101,7 @@ fun HomeScreen(
         onNavigateToAdd = onNavigateToAdd,
         onExpenseClick = onExpenseClick,
         onDeleteExpense = { viewModel.deleteExpense(it) },
+        onRestoreExpense = { viewModel.restoreExpense(it) },
         onUpdateBudget = { viewModel.updateMonthlyBudget(it) }
     )
 }
@@ -105,12 +116,21 @@ fun HomeScreenContent(
     onNavigateToAdd: () -> Unit,
     onExpenseClick: (Long) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
+    onRestoreExpense: (ExpenseEntity) -> Unit,
     onUpdateBudget: (Double) -> Unit
 ) {
     var showBudgetDialog by rememberSaveable { mutableStateOf(false) }
     var budgetInput by rememberSaveable { mutableStateOf("") }
+    var budgetError by rememberSaveable { mutableStateOf(false) }
+
+    // Snackbar con "Deshacer" al borrar deslizando
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val deletedMessage = stringResource(R.string.home_expense_deleted)
+    val undoLabel = stringResource(R.string.home_undo)
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -152,7 +172,8 @@ fun HomeScreenContent(
                 totalSpent = totalSpent,
                 remainingBudget = remainingBudget,
                 onEditBudget = {
-                    budgetInput = monthlyBudget.toString()
+                    budgetInput = formatAmountForInput(monthlyBudget)
+                    budgetError = false
                     showBudgetDialog = true
                 }
             )
@@ -215,7 +236,19 @@ fun HomeScreenContent(
                         SwipeableExpenseItem(
                             expense = expense,
                             onClick = { onExpenseClick(expense.id) },
-                            onDelete = { onDeleteExpense(expense) }
+                            onDelete = {
+                                onDeleteExpense(expense)
+                                // Se guarda la entidad borrada: si el usuario pulsa Deshacer se vuelve a insertar con el mismo id
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = deletedMessage,
+                                        actionLabel = undoLabel,
+                                        duration = SnackbarDuration.Short
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) onRestoreExpense(expense)
+                                }
+                            }
                         )
                     }
                 }
@@ -231,8 +264,12 @@ fun HomeScreenContent(
             text = {
                 OutlinedTextField(
                     value = budgetInput,
-                    onValueChange = { budgetInput = it },
+                    onValueChange = { budgetInput = it; budgetError = false },
                     label = { Text(stringResource(R.string.budget_dialog_label)) },
+                    isError = budgetError,
+                    supportingText = if (budgetError) {
+                        { Text(stringResource(R.string.budget_dialog_error)) }
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp)
@@ -240,10 +277,13 @@ fun HomeScreenContent(
             },
             confirmButton = {
                 Button(onClick = {
-                    val newBudget = budgetInput.replace(',', '.').toDoubleOrNull()
-                    if (newBudget != null && newBudget >= 0) {
+                    // El presupuesto puede ser 0 (allowZero = true)
+                    val newBudget = parseAmount(budgetInput, allowZero = true)
+                    if (newBudget != null) {
                         onUpdateBudget(newBudget)
                         showBudgetDialog = false
+                    } else {
+                        budgetError = true
                     }
                 }) {
                     Text(stringResource(R.string.action_save))
@@ -443,7 +483,8 @@ fun SwipeableExpenseItem(
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(text = category.emoji, fontSize = 20.sp)
+                            // Emoji decorativo: se oculta a lectores de pantalla
+                            Text(text = category.emoji, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {})
                         }
                     }
 
@@ -517,6 +558,7 @@ fun HomeScreenPreview() {
             onNavigateToAdd = {},
             onExpenseClick = {},
             onDeleteExpense = {},
+            onRestoreExpense = {},
             onUpdateBudget = {}
         )
     }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,7 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -53,6 +56,7 @@ import com.example.pocketbudget.data.ExpenseEntity
 import com.example.pocketbudget.ui.navigation.Screen
 import com.example.pocketbudget.ui.theme.PocketBudgetTheme
 import com.example.pocketbudget.ui.util.formatAmountForInput
+import com.example.pocketbudget.ui.util.parseAmount
 import com.example.pocketbudget.ui.viewmodel.BudgetViewModel
 import kotlinx.coroutines.flow.flowOf
 
@@ -70,7 +74,7 @@ fun ExpenseFormScreen(
     val expenseFlow = remember(expenseId) {
         if (isEditing) viewModel.getExpense(expenseId) else flowOf(null)
     }
-    val existing by expenseFlow.collectAsState(initial = null)
+    val existing by expenseFlow.collectAsStateWithLifecycle(initialValue = null)
 
     ExpenseFormContent(
         isEditing = isEditing,
@@ -98,6 +102,8 @@ fun ExpenseFormContent(
     var isRecurring by rememberSaveable { mutableStateOf(false) }
     var showError by rememberSaveable { mutableStateOf(false) }
     var prefilled by rememberSaveable { mutableStateOf(false) }
+    // saving: tras el primer toque en Guardar el botón se desactiva (evita guardar dos veces)
+    var saving by rememberSaveable { mutableStateOf(false) }
 
     // En modo edición, rellenamos el formulario una sola vez con los datos de Room
     LaunchedEffect(existing) {
@@ -162,6 +168,10 @@ fun ExpenseFormContent(
                         leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        isError = showError && title.isBlank(),
+                        supportingText = if (showError && title.isBlank()) {
+                            { Text(stringResource(R.string.form_description_error)) }
+                        } else null,
                         shape = RoundedCornerShape(16.dp)
                     )
 
@@ -173,7 +183,7 @@ fun ExpenseFormContent(
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        isError = showError,
+                        isError = showError && parseAmount(amountText) == null,
                         shape = RoundedCornerShape(16.dp),
                         suffix = { Text(stringResource(R.string.form_currency_suffix)) }
                     )
@@ -219,15 +229,23 @@ fun ExpenseFormContent(
                 }
 
                 ExpenseCategory.entries.chunked(3).forEach { rowItems ->
+                    // selectableGroup: los lectores de pantalla tratan los chips como un grupo de radio
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         rowItems.forEach { category ->
                             val isSelected = selectedCategory == category
                             Surface(
-                                onClick = { selectedCategory = category },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .selectable(
+                                        selected = isSelected,
+                                        onClick = { selectedCategory = category },
+                                        role = Role.RadioButton
+                                    ),
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (isSelected) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.surfaceVariant,
@@ -238,7 +256,12 @@ fun ExpenseFormContent(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(text = category.emoji, style = MaterialTheme.typography.titleLarge)
+                                    // Emoji decorativo: se oculta a lectores de pantalla
+                                    Text(
+                                        text = category.emoji,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
                                     Text(
                                         text = stringResource(category.labelRes),
                                         style = MaterialTheme.typography.bodyMedium,
@@ -264,14 +287,17 @@ fun ExpenseFormContent(
 
             Button(
                 onClick = {
-                    // Se aceptan tanto "12.5" como "12,5"
-                    val amount = amountText.replace(',', '.').toDoubleOrNull()
-                    if (title.isNotBlank() && amount != null && amount > 0) {
+                    // parseAmount acepta "12.5" y "12,5" y valida el rango
+                    val amount = parseAmount(amountText)
+                    if (title.isNotBlank() && amount != null) {
+                        saving = true
                         onSave(title, amount, selectedCategory, isRecurring)
                     } else {
                         showError = true
                     }
                 },
+                // Desactivado si ya se pulsó, o si estamos editando y el gasto aún no se ha cargado de Room
+                enabled = !saving && !(isEditing && existing == null),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

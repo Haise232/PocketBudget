@@ -21,7 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +40,9 @@ import com.example.pocketbudget.ui.viewmodel.BudgetViewModel
  */
 @Composable
 fun StatsScreen(viewModel: BudgetViewModel) {
-    val totalSpent by viewModel.totalSpent.collectAsState()
-    val monthlyBudget by viewModel.monthlyBudget.collectAsState()
-    val categoryBreakdown by viewModel.categoryBreakdown.collectAsState()
+    val totalSpent by viewModel.totalSpent.collectAsStateWithLifecycle()
+    val monthlyBudget by viewModel.monthlyBudget.collectAsStateWithLifecycle()
+    val categoryBreakdown by viewModel.categoryBreakdown.collectAsStateWithLifecycle()
 
     StatsContent(
         totalSpent = totalSpent,
@@ -143,7 +143,7 @@ fun StatsContent(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${category.emoji}  ${stringResource(category.labelRes)}",
+                                        text = stringResource(R.string.stats_category_title, category.emoji, stringResource(category.labelRes)),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
