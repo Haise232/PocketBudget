@@ -1,3 +1,73 @@
 <resources>
     <string name="app_name">PocketBudget</string>
+
+    <!-- Navegación -->
+    <string name="nav_home">Inicio</string>
+    <string name="nav_stats">Estadísticas</string>
+    <string name="action_back">Volver</string>
+
+    <!-- Categorías -->
+    <string name="category_food">Comida</string>
+    <string name="category_transport">Transporte</string>
+    <string name="category_leisure">Ocio</string>
+    <string name="category_health">Salud</string>
+    <string name="category_education">Educación</string>
+    <string name="category_other">Otros</string>
+
+    <!-- Inicio -->
+    <string name="home_monthly_budget">Presupuesto mensual</string>
+    <string name="home_edit_budget">Editar presupuesto</string>
+    <string name="home_spent">Gastado</string>
+    <string name="home_available">Disponible</string>
+    <string name="home_budget_used">%1$d%% del presupuesto utilizado</string>
+    <string name="home_recent">Movimientos recientes</string>
+    <string name="home_total_count">%1$d en total</string>
+    <string name="home_empty_emoji">🍃</string>
+    <string name="home_empty_title">Aún no hay gastos registrados</string>
+    <string name="home_empty_subtitle">Pulsa el botón flotante para añadir el primero</string>
+    <string name="home_add_expense">Añadir gasto</string>
+    <string name="home_swipe_delete">Eliminar</string>
+    <string name="expense_amount_negative">-%1$s</string>
+    <string name="expense_subtitle">%1$s • %2$s</string>
+    <string name="expense_recurring_badge">Fijo</string>
+
+    <!-- Diálogo presupuesto -->
+    <string name="budget_dialog_title">Actualizar presupuesto</string>
+    <string name="budget_dialog_label">Nuevo presupuesto (€)</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+
+    <!-- Formulario de gasto -->
+    <string name="form_title_new">Nuevo gasto</string>
+    <string name="form_title_edit">Editar gasto</string>
+    <string name="form_section_details">Detalles del gasto</string>
+    <string name="form_description_label">Descripción (ej. Compra semanal)</string>
+    <string name="form_amount_label">Cantidad</string>
+    <string name="form_currency_suffix">€</string>
+    <string name="form_select_category">Selecciona una categoría</string>
+    <string name="form_recurring_label">Gasto fijo (se repite cada mes)</string>
+    <string name="form_error">⚠️ Introduce una descripción y una cantidad válida mayor que 0.</string>
+    <string name="form_save_new">Guardar gasto</string>
+    <string name="form_save_edit">Guardar cambios</string>
+
+    <!-- Detalle de gasto -->
+    <string name="detail_title">Detalle del gasto</string>
+    <string name="detail_amount">Importe</string>
+    <string name="detail_category">Categoría</string>
+    <string name="detail_date">Fecha</string>
+    <string name="detail_recurring_label">Gasto fijo mensual</string>
+    <string name="detail_edit">Editar</string>
+    <string name="detail_delete">Eliminar</string>
+    <string name="detail_not_found">Este gasto ya no existe.</string>
+    <string name="detail_delete_confirm_title">¿Eliminar gasto?</string>
+    <string name="detail_delete_confirm_text">Se eliminará «%1$s» de forma permanente.</string>
+
+    <!-- Estadísticas -->
+    <string name="stats_title">Estadísticas</string>
+    <string name="stats_summary">Resumen global</string>
+    <string name="stats_total_spent">Total gastado: %1$s</string>
+    <string name="stats_budget_consumed">Has consumido el %1$d%% de tu presupuesto total.</string>
+    <string name="stats_by_category">Desglose por categorías</string>
+    <string name="stats_empty">No hay datos disponibles para estadísticas.</string>
+    <string name="stats_percent_of_total">%1$d%% del total gastado</string>
 </resources>

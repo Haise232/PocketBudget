@@ -6,9 +6,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 /**
- * Base de datos Room para la aplicación PocketBudget.
+ * Base de datos Room para la aplicación PocketBudget (patrón Singleton).
  */
-@Database(entities = [ExpenseEntity::class], version = 1, exportSchema = false)
+@Database(entities = [ExpenseEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun expenseDao(): ExpenseDao
@@ -23,7 +23,10 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "pocket_budget_database"
-                ).build()
+                )
+                    // MVP: si cambia el esquema se recrea la BD en lugar de cerrar la app
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
                 INSTANCE = instance
                 instance
             }

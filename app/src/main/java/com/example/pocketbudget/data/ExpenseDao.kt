@@ -3,21 +3,35 @@ package com.example.pocketbudget.data
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Interfaz DAO para operaciones de base de datos de los gastos.
+ * DAO con el CRUD completo de gastos. Las lecturas devuelven Flow para que
+ * la UI se actualice automáticamente cuando cambian los datos.
  */
 @Dao
 interface ExpenseDao {
 
+    // READ (lista completa)
     @Query("SELECT * FROM expenses ORDER BY date DESC")
     fun getAllExpenses(): Flow<List<ExpenseEntity>>
 
-    @Insert
-    suspend fun insertExpense(expense: ExpenseEntity)
+    // READ (un único gasto, usado por la pantalla de detalle)
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    fun getExpenseById(id: Long): Flow<ExpenseEntity?>
 
+    // CREATE
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExpense(expense: ExpenseEntity): Long
+
+    // UPDATE
+    @Update
+    suspend fun updateExpense(expense: ExpenseEntity)
+
+    // DELETE
     @Delete
     suspend fun deleteExpense(expense: ExpenseEntity)
 

@@ -4,7 +4,10 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Entidad que representa un gasto individual guardado en la base de datos local.
+ * Entidad que representa un gasto individual guardado en la base de datos local (tabla "expenses").
+ *
+ * @property category clave de [ExpenseCategory] (p. ej. "FOOD"), no el texto visible.
+ * @property isRecurring true si es un gasto fijo que se repite cada mes (se edita con un Checkbox).
  */
 @Entity(tableName = "expenses")
 data class ExpenseEntity(
@@ -13,5 +16,6 @@ data class ExpenseEntity(
     val title: String,
     val amount: Double,
     val category: String,
+    val isRecurring: Boolean = false,
     val date: Long = System.currentTimeMillis()
 )

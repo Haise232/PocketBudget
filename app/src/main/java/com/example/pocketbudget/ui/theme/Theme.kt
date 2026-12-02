@@ -13,8 +13,8 @@ import androidx.compose.ui.platform.LocalContext
 private val DarkColorScheme = darkColorScheme(
     primary = MintPrimaryDark,
     onPrimary = MintOnPrimaryContainer,
-    primaryContainer = MintPrimaryContainer,
-    onPrimaryContainer = MintPrimaryDark,
+    primaryContainer = MintOnPrimaryContainer,
+    onPrimaryContainer = MintPrimaryContainer,
     secondary = MintSecondary,
     background = MintBackgroundDark,
     surface = MintSurfaceDark,
