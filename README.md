@@ -379,26 +379,68 @@ Además: `./gradlew assembleDebug lintDebug` termina sin errores. Los avisos de 
 
 ## 10. Uso de IA
 
-Todo el proceso es reproducible: las definiciones de los agentes, los prompts exactos y los resultados están descritos aquí y en [`docs/agentes/`](docs/agentes/).
+Todo el proceso se puede repetir: aquí se explica **cómo se monta cada agente** (sus parámetros y el prompt que lo compone), **con qué encargo se lanzó** y **qué hizo**. El material completo está en [`docs/agentes/`](docs/agentes/):
+
+| Archivo | Contenido |
+|---|---|
+| [`docs/agentes/definiciones/`](docs/agentes/definiciones/) | Las 3 definiciones de agente **traducidas al español**, completas y listas para copiar (frontmatter + prompt) |
+| [`docs/agentes/00-prompts-usados.md`](docs/agentes/00-prompts-usados.md) | Los prompts de invocación (el encargo concreto) de cada agente, en español y con el original enviado |
+| [`docs/agentes/01-code-reviewer-informe.md`](docs/agentes/01-code-reviewer-informe.md) | Informe completo del revisor |
+| [`docs/agentes/02-kotlin-specialist-cambios.md`](docs/agentes/02-kotlin-specialist-cambios.md) | Cambios del especialista y verificación posterior |
 
 ### 10.1 Herramientas
 
 | Herramienta | Modelo | Para qué |
 |---|---|---|
-| **Claude Code** (CLI de Anthropic, en la terminal de Windows): agente principal | Claude Opus 5.5 | Completar el proyecto frente al enunciado, compilar, probar en emuladores, sacar capturas, lanzar los subagentes, verificar su trabajo y hacer los commits |
-| Subagente `code-reviewer` | `inherit` (el mismo modelo que la sesión principal) | Revisión de código de solo lectura |
-| Subagente `kotlin-specialist` | `sonnet` (Claude Sonnet) | Aplicar las correcciones del informe |
-| Subagente `readme-generator` | `sonnet` (Claude Sonnet) | Reescribir este README |
+| **Claude Code** (CLI de Anthropic en la terminal de Windows): **agente principal** | Claude Opus 5.5 | Completar el proyecto según el enunciado, compilar, probar en los emuladores, hacer capturas, lanzar los subagentes, comprobar su trabajo y hacer los commits y el push |
+| Subagente `code-reviewer` | el mismo que la sesión principal (`inherit`) | Revisión de código de solo lectura |
+| Subagente `kotlin-specialist` | Claude Sonnet (`sonnet`) | Aplicar las correcciones de la revisión |
+| Subagente `readme-generator` | Claude Sonnet (`sonnet`) | Reescribir el README a partir del repositorio |
 
-El agente principal usó además: lectura y escritura de archivos, terminal (`./gradlew assembleDebug lintDebug`, `git`), Android SDK (`emulator`, `adb`, `uiautomator`, `screencap`) para arrancar los AVD `Pixel_9a` y `Medium_Phone`, instalar la APK, pulsar y escribir en la app, hacer capturas y revisar `logcat`, y el script `scripts/ui.sh` (incluido en el repositorio para repetir el proceso). No se añadieron dependencias de terceros por IA, salvo declarar de forma explícita `lifecycle-runtime-compose`, que ya llegaba como dependencia transitiva con la misma versión.
+El agente principal usó además:
 
-### 10.2 Flujo de trabajo
+- Lectura y escritura de archivos.
+- La terminal (`./gradlew assembleDebug lintDebug`, `git`).
+- El SDK de Android (`emulator`, `adb`, `uiautomator`, `screencap`) para manejar los AVD `Pixel_9a` y `Medium_Phone`.
+- El script [`scripts/ui.sh`](scripts/ui.sh), que pulsa elementos de la app por su texto y saca capturas.
+
+La IA no añadió ninguna librería de terceros. Solo declaró de forma explícita `lifecycle-runtime-compose`, que ya llegaba como dependencia transitiva con la misma versión.
+
+### 10.2 Qué es un subagente y de qué se compone
+
+Un **subagente** es un asistente especializado al que el agente principal le delega una tarea. Se lanza con la herramienta `Agent`, trabaja con su propio contexto y, al terminar, devuelve un informe. Cada subagente se compone de **dos prompts distintos**:
+
+| Parte | Dónde está | Qué es |
+|---|---|---|
+| **1. Definición del agente** | Un archivo `.md` en `~/.claude/agents/` (para todos los proyectos del usuario) o en `.claude/agents/` (solo para este proyecto) | **Fija.** Tiene dos partes: el **frontmatter** (los parámetros entre `---`) y el **prompt de sistema** (el texto de debajo), que define su papel y su forma de trabajar |
+| **2. Prompt de invocación** | Lo escribe el agente principal al lanzarlo | **Cambia en cada uso.** Es el encargo concreto: qué hacer, con qué restricciones y en qué formato responder |
+
+**Parámetros del frontmatter (sirven para montar el agente):**
+
+| Parámetro | Obligatorio | Qué significa | Valores posibles |
+|---|:---:|---|---|
+| `name` | sí | Identificador del agente. Es el valor que se pasa como `subagent_type` al lanzarlo | texto en minúsculas con guiones (`code-reviewer`) |
+| `description` | sí | Cuándo debe usarlo el agente principal. Claude lo lee para decidir a quién delegar | texto libre |
+| `tools` | no | Herramientas que puede usar. Si se omite, hereda todas las del agente principal | `Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep`, `WebFetch`, `WebSearch`… |
+| `model` | no | Modelo con el que se ejecuta | `inherit` (el mismo que la sesión principal), `sonnet`, `opus`, `haiku` |
+
+**Parámetros de la invocación (herramienta `Agent`):**
+
+| Parámetro | Qué significa |
+|---|---|
+| `subagent_type` | Qué agente lanzar (el `name` de su definición) |
+| `description` | Título corto de la tarea (3-5 palabras) |
+| `prompt` | El prompt de invocación: el encargo concreto |
+| `model` | Opcional: cambiar el modelo de la definición. **No se usó** |
+| `isolation` | Opcional: `worktree` hace que trabaje en una copia aislada del repositorio. **No se usó** |
+
+### 10.3 Flujo de trabajo
 
 ```
  Agente principal (Claude Code, Opus 5.5)
    │  1. completa el proyecto, compila y prueba en 2 emuladores
    ▼
- code-reviewer ──── revisión de SOLO LECTURA ────▶ informe (13 hallazgos)
+ code-reviewer ───── revisión de SOLO LECTURA ─────▶ informe (13 hallazgos)
    ▼
  Agente principal ── guarda el informe en docs/agentes/01-code-reviewer-informe.md
    ▼
@@ -407,166 +449,296 @@ El agente principal usó además: lectura y escritura de archivos, terminal (`./
  Agente principal ── verifica (assembleDebug + lintDebug + pruebas en emulador)
    │                 y hace el commit
    ▼
- readme-generator ── reescribe este README a partir del repositorio
+ readme-generator ── reescribe el README a partir del repositorio
    ▼
- Agente principal ── revisa el README (enlaces, imágenes, parámetros de los
-                     agentes frente a sus archivos .md) y hace el commit
+ Agente principal ── revisa el README (enlaces, imágenes y parámetros de los
+                     agentes frente a sus archivos .md), lo traduce entero al
+                     español, hace el commit y el push a GitHub
 ```
 
 - Los agentes se ejecutaron **en serie, no en paralelo**, para que dos agentes no editaran los mismos archivos a la vez.
-- A los subagentes se les indicó **no ejecutar comandos de git**: los commits los hizo el agente principal.
-- El agente principal **no se fio del informe** de cada subagente: comprobó el resultado compilando, con `grep` y probando en el emulador (sección 9.1).
+- A los subagentes se les indicó **no ejecutar git**. Los commits y el push los hizo el agente principal.
+- El agente principal **no se fio del informe** de cada subagente. Lo comprobó compilando, con `grep` y probando en el emulador (sección 9.1).
 
-### 10.3 Agente `code-reviewer`
+### 10.4 Agente `code-reviewer`
 
-#### a) Definición del agente
+#### a) Cómo se monta: parámetros
 
-Archivo: `~/.claude/agents/code-reviewer.md` (a nivel de usuario; también puede ir en `.claude/agents/` dentro del proyecto).
+Archivo: `~/.claude/agents/code-reviewer.md` · Traducción completa: [`docs/agentes/definiciones/code-reviewer.md`](docs/agentes/definiciones/code-reviewer.md)
 
-| Parámetro (frontmatter) | Valor en el archivo | Qué significa |
+```yaml
+---
+name: code-reviewer
+description: "Usa este agente cuando necesites hacer revisiones de código completas centradas en la calidad del código, las vulnerabilidades de seguridad y las buenas prácticas."
+tools: Read, Write, Edit, Bash, Glob, Grep
+model: inherit
+---
+```
+
+| Parámetro | Valor | Explicación |
 |---|---|---|
-| `name` | `code-reviewer` | Identificador del agente; es el `subagent_type` con el que se invoca |
-| `description` | "Use this agent when you need to conduct comprehensive code reviews focusing on code quality, security vulnerabilities, and best practices." | Cuándo debe usarlo el agente principal |
-| `tools` | `Read, Write, Edit, Bash, Glob, Grep` | Herramientas que puede usar (la definición permite escribir; que fuese de solo lectura lo exigió el prompt de la invocación) |
-| `model` | `inherit` | Modelo con el que corre: el mismo que la sesión principal (`sonnet` sería Claude Sonnet) |
+| `name` | `code-reviewer` | Se lanza con `subagent_type: code-reviewer` |
+| `description` | Revisiones de código centradas en calidad, seguridad y buenas prácticas | El agente principal lo elige cuando hay que revisar código |
+| `tools` | `Read, Write, Edit, Bash, Glob, Grep` | Puede leer, buscar, ejecutar comandos y también escribir. La definición le permite editar: que fuera **de solo lectura** se lo exigió el prompt de invocación |
+| `model` | `inherit` | Usa el mismo modelo que la sesión principal |
 
-Secciones de su *system prompt*: lista "When invoked", "Code review checklist", "Code quality assessment", "Security review", "Performance analysis", "Design patterns", "Test review", "Documentation review", "Dependency analysis", "Technical debt", "Language-specific review", "Review automation"; **Communication Protocol** (Code Review Context); **Development Workflow** con tres fases (1. Review Preparation, 2. Implementation Phase, 3. Review Excellence); y listas finales (Review categories, Best practices enforcement, Constructive feedback, Team collaboration, Review metrics, Integration with other agents).
+#### b) Prompt que compone el agente (prompt de sistema)
 
-#### b) Parámetros de la invocación
+1. **Rol:** *"Eres un revisor de código sénior, experto en detectar problemas de calidad, vulnerabilidades de seguridad y oportunidades de optimización en varios lenguajes de programación. Te centras en la corrección, el rendimiento, la mantenibilidad y la seguridad, con énfasis en dar comentarios constructivos, hacer cumplir las buenas prácticas y mejorar de forma continua."*
+2. **Cuando te invoquen:**
+   1. Consulta los requisitos y estándares de la revisión.
+   2. Revisa los cambios, los patrones y las decisiones de arquitectura.
+   3. Analiza la calidad, la seguridad, el rendimiento y la mantenibilidad.
+   4. Da comentarios accionables con sugerencias concretas.
+3. **Listas de comprobación**, de 8 puntos cada una:
+   - Lista de comprobación de la revisión (0 problemas críticos, cobertura > 80 %, complejidad ciclomática < 10…).
+   - Calidad del código.
+   - Seguridad.
+   - Rendimiento.
+   - Patrones de diseño (SOLID, DRY…).
+   - Pruebas.
+   - Documentación.
+   - Dependencias.
+   - Deuda técnica.
+   - Revisión por lenguaje.
+   - Automatización.
+4. **Protocolo de comunicación:** una consulta JSON para pedir el contexto de la revisión: lenguaje, estándares, requisitos de seguridad, rendimiento, convenciones del equipo y alcance.
+5. **Flujo de trabajo en 3 fases:**
+   1. Preparación: alcance de los cambios, estándares e historial.
+   2. Implementación: primero la seguridad, después la corrección, el rendimiento, la mantenibilidad, las pruebas y la documentación.
+   3. Excelencia: todos los archivos revisados y los problemas críticos identificados.
+6. **Listas finales:** categorías de revisión (condiciones de carrera, validación de entradas…), buenas prácticas (KISS, YAGNI, *fail-fast*…), comentarios constructivos, colaboración, métricas e integración con otros agentes.
+7. **Cierre:** *"Prioriza siempre la seguridad, la corrección y la mantenibilidad, y da comentarios constructivos que ayuden a los equipos a crecer."*
+
+#### c) Prompt de invocación (el encargo)
 
 | Parámetro | Valor |
 |---|---|
 | `subagent_type` | `code-reviewer` |
 | `description` | `Code review PocketBudget` |
-| `model` (override) | ninguno: se usa el de la definición (`inherit`) |
-| `isolation` | ninguno: trabaja sobre la misma carpeta |
-| Ejecución | en segundo plano; el resultado vuelve como informe al agente principal |
-| Entrada | revisión **de solo lectura** del proyecto, con los requisitos del enunciado como restricciones, sin añadir librerías, informe en español de menos de ~900 palabras |
+| `model` / `isolation` | no se indicaron (se usan los valores de la definición, sobre la misma carpeta) |
+| Ejecución | en segundo plano |
 
-Prompt exacto: [`docs/agentes/00-prompts-usados.md`](docs/agentes/00-prompts-usados.md#1-code-reviewer).
+Resumen del encargo:
+1. Revisión **de solo lectura**: no editar archivos ni ejecutar git.
+2. Respetar todos los requisitos de la práctica y no proponer librerías nuevas.
+3. Centrarse en riesgos de crash, navegación, ciclo de vida, capas de MVVM, textos fuera de `strings.xml` y accesibilidad.
+4. Devolver un informe en español con severidad, `archivo:línea`, escenario en el que falla y corrección propuesta.
 
-#### c) Qué hizo
+Texto completo: [`00-prompts-usados.md` § 1](docs/agentes/00-prompts-usados.md#1-code-reviewer).
 
-Informe completo: [`docs/agentes/01-code-reviewer-informe.md`](docs/agentes/01-code-reviewer-informe.md). No modificó ningún archivo. 13 hallazgos:
+#### d) Qué hizo
+
+No modificó ningún archivo. Encontró 13 hallazgos ([informe completo](docs/agentes/01-code-reviewer-informe.md)):
 
 | # | Severidad | Problema |
 |---|---|---|
 | 1 | Alta | Doble toque en "Guardar": 2 gastos duplicados y pantalla en blanco por dos `popBackStack()` |
-| 2 | Alta | Mismo problema de doble navegación en Detalle (flecha atrás / Eliminar) |
-| 3 | Media | Carrera `existing == null` al editar tras girar: se inserta un duplicado |
+| 2 | Alta | El mismo problema de doble navegación en Detalle (flecha atrás o Eliminar) |
+| 3 | Media | Carrera `existing == null` al editar después de girar la pantalla: se inserta un duplicado |
 | 4 | Media | El "presupuesto mensual" se comparaba con el gasto de toda la historia |
 | 5 | Media | `toDoubleOrNull()` acepta "Infinity", "1e400" y "NaN" |
-| 6 | Media | `collectAsState()` sigue recogiendo con la app en segundo plano |
-| 7 | Media | El swipe borra sin confirmación ni deshacer |
-| 8 | Baja | Presupuesto guardado como `Float`: pierde precisión |
-| 9 | Baja | Diálogo de presupuesto muestra "500.0" y no avisa de errores |
-| 10 | Baja | Texto montado en código (`StatsScreen`); el error de descripción no se marca |
-| 11 | Baja | Accesibilidad: categorías sin estado de selección, emojis leídos por TalkBack |
-| 12 | Baja | `fallbackToDestructiveMigration` borra datos (aceptable en un MVP, documentarlo) |
-| 13 | Baja | `NumberFormat` y `SimpleDateFormat` creados en cada llamada |
+| 6 | Media | `collectAsState()` sigue recogiendo datos con la app en segundo plano |
+| 7 | Media | Deslizar borra sin confirmación ni opción de deshacer |
+| 8 | Baja | El presupuesto se guardaba como `Float` y perdía precisión |
+| 9 | Baja | El diálogo del presupuesto mostraba "500.0" y no avisaba de los errores |
+| 10 | Baja | Texto montado en código (`StatsScreen`); el error de la descripción no se marcaba |
+| 11 | Baja | Accesibilidad: categorías sin estado de selección; TalkBack leía los emojis |
+| 12 | Baja | `fallbackToDestructiveMigration` borra los datos (aceptable en un MVP; hay que documentarlo) |
+| 13 | Baja | Se creaban `NumberFormat` y `SimpleDateFormat` en cada llamada |
 
-**Veredicto:** arquitectura limpia que cumple todos los requisitos obligatorios; el riesgo real son la navegación con doble toque (1 y 2) y la carrera de edición (3). Destacó como bien hecho: MVVM sin acceso de la UI al DAO, CRUD con `Flow`/`suspend`, rutas tipadas, separación pantalla con estado / sin estado, `rememberSaveable` y estados Loading/NotFound/Loaded en el detalle.
+**Veredicto del agente:** la arquitectura es limpia y cumple todos los requisitos obligatorios. Los riesgos reales eran el doble toque (1 y 2) y la carrera al editar (3).
 
-### 10.4 Agente `kotlin-specialist`
+### 10.5 Agente `kotlin-specialist`
 
-#### a) Definición del agente
+#### a) Cómo se monta: parámetros
 
-Archivo: `~/.claude/agents/kotlin-specialist.md`.
+Archivo: `~/.claude/agents/kotlin-specialist.md` · Traducción completa: [`docs/agentes/definiciones/kotlin-specialist.md`](docs/agentes/definiciones/kotlin-specialist.md)
 
-| Parámetro (frontmatter) | Valor en el archivo | Qué significa |
+```yaml
+---
+name: kotlin-specialist
+description: "Úsalo cuando construyas aplicaciones Kotlin que requieran patrones avanzados de corrutinas, compartir código multiplataforma o desarrollo Android/servidor con principios de programación funcional."
+tools: Read, Write, Edit, Bash, Glob, Grep
+model: sonnet
+---
+```
+
+| Parámetro | Valor | Explicación |
 |---|---|---|
-| `name` | `kotlin-specialist` | Identificador; es el `subagent_type` |
-| `description` | "Use when building Kotlin applications requiring advanced coroutine patterns, multiplatform code sharing, or Android/server-side development with functional programming principles." | Cuándo debe usarlo el agente principal |
-| `tools` | `Read, Write, Edit, Bash, Glob, Grep` | Herramientas permitidas |
-| `model` | `sonnet` | Corre en Claude Sonnet, aunque la sesión principal use otro modelo |
+| `name` | `kotlin-specialist` | Se lanza con `subagent_type: kotlin-specialist` |
+| `description` | Kotlin con corrutinas, multiplataforma o Android/servidor con programación funcional | El agente principal lo elige para escribir o cambiar código Kotlin |
+| `tools` | `Read, Write, Edit, Bash, Glob, Grep` | Puede leer, editar archivos y ejecutar Gradle |
+| `model` | `sonnet` | Se ejecuta con Claude Sonnet aunque la sesión principal use otro modelo |
 
-Secciones de su *system prompt*: "When invoked", "Kotlin development checklist", "Kotlin idioms mastery", "Coroutines excellence", "Multiplatform strategies", "Android development", "Functional programming", "DSL design patterns", "Server-side with Ktor", "Testing methodology", "Performance patterns", "Advanced features"; **Communication Protocol** (Kotlin Project Assessment); **Development Workflow** (1. Architecture Analysis, 2. Implementation Phase, 3. Quality Assurance); y listas finales (Coroutine patterns, Compose multiplatform, Native interop, Android excellence, Ktor patterns, Integration with other agents).
+#### b) Prompt que compone el agente (prompt de sistema)
 
-#### b) Parámetros de la invocación
+1. **Rol:** *"Eres un desarrollador Kotlin sénior con un conocimiento profundo de Kotlin 1.9+ y su ecosistema, especializado en corrutinas, Kotlin Multiplatform, desarrollo Android y aplicaciones de servidor con Ktor. Te centras en escribir código Kotlin idiomático, usar patrones de programación funcional y aprovechar la sintaxis expresiva de Kotlin."*
+2. **Cuando te invoquen:**
+   1. Consulta la estructura del proyecto y la configuración de compilación.
+   2. Revisa Gradle y las dependencias.
+   3. Analiza los modismos, las corrutinas y la seguridad frente a nulos.
+   4. Implementa siguiendo las buenas prácticas de Kotlin.
+3. **Listas de comprobación**, de 8 puntos cada una:
+   - Lista de comprobación de desarrollo (Detekt, ktlint, cobertura > 85 %, KDoc…).
+   - Modismos de Kotlin (funciones de extensión, *sealed classes*, *data classes*…).
+   - Corrutinas (concurrencia estructurada, Flow, StateFlow/SharedFlow, *dispatchers*).
+   - Multiplataforma.
+   - **Desarrollo Android** (patrones de Jetpack Compose, ViewModel, Navigation, Room, WorkManager, R8).
+   - Programación funcional.
+   - DSL.
+   - Ktor.
+   - Pruebas (JUnit 5, MockK, pruebas de Compose).
+   - Rendimiento.
+   - Características avanzadas.
+4. **Protocolo de comunicación:** una consulta JSON para pedir el contexto: plataformas, uso de corrutinas, componentes Android y configuración de compilación.
+5. **Flujo de trabajo en 3 fases:**
+   1. Análisis de la arquitectura.
+   2. Implementación: corrutinas primero, *sealed classes* para el estado, Flow para los flujos de datos, KDoc.
+   3. Control de calidad: Detekt, ktlint, pruebas y fugas de corrutinas.
+6. **Listas finales:** patrones de corrutinas, Compose multiplataforma, interoperabilidad nativa, **excelencia en Android** (Compose, Material 3, ciclo de vida, `SavedStateHandle`…), Ktor e integración con otros agentes.
+7. **Cierre:** *"Prioriza siempre la expresividad, la seguridad frente a nulos y compartir código entre plataformas, aprovechando las características modernas de Kotlin y las corrutinas."*
+
+#### c) Prompt de invocación (el encargo)
 
 | Parámetro | Valor |
 |---|---|
 | `subagent_type` | `kotlin-specialist` |
 | `description` | `Apply review fixes in Kotlin` |
-| `model` (override) | ninguno: se usa el de la definición (`sonnet`) |
-| `isolation` | ninguno: edita directamente la carpeta del proyecto |
-| Ejecución | en segundo plano, **después** de que terminara `code-reviewer` (en serie) |
-| Entrada | el informe guardado en `docs/agentes/01-code-reviewer-informe.md` y una lista de correcciones numeradas, con restricciones del enunciado, "no ejecutar git", "no tocar README ni docs" y "debe compilar" |
+| `model` / `isolation` | no se indicaron (Sonnet, según la definición; edita directamente la carpeta del proyecto) |
+| Ejecución | en segundo plano, **después** de terminar `code-reviewer` |
 
-Prompt exacto: [`docs/agentes/00-prompts-usados.md`](docs/agentes/00-prompts-usados.md#2-kotlin-specialist).
+Resumen del encargo:
+1. Leer el informe del revisor.
+2. Aplicar 12 correcciones numeradas (todas menos la 12).
+3. Respetar todos los requisitos de la práctica: el esquema de Room y el DAO no cambian, todo el texto va en `strings.xml` y no se añaden librerías.
+4. Comentar cada cambio en español.
+5. No ejecutar git ni tocar `README.md` ni `docs/`.
+6. Dejar el proyecto compilando con `assembleDebug lintDebug`.
 
-#### c) Qué hizo
+Texto completo: [`00-prompts-usados.md` § 2](docs/agentes/00-prompts-usados.md#2-kotlin-specialist).
 
-Detalle completo: [`docs/agentes/02-kotlin-specialist-cambios.md`](docs/agentes/02-kotlin-specialist-cambios.md). 10 archivos modificados (+188 / −47 líneas); `./gradlew assembleDebug lintDebug` sin errores.
+#### d) Qué hizo
+
+Modificó 10 archivos (+188 / −47 líneas) y `./gradlew assembleDebug lintDebug` terminó sin errores ([detalle completo](docs/agentes/02-kotlin-specialist-cambios.md)):
 
 | Hallazgo | Corrección aplicada |
 |---|---|
-| 1+2 Doble toque | `dropUnlessResumed` en los callbacks de navegación; comprobación manual de `RESUMED` cuando hay id; flag `saving` en el formulario |
+| 1+2 Doble toque | `dropUnlessResumed` en los callbacks de navegación, comprobación manual de `RESUMED` cuando hay un id y flag `saving` en el formulario |
 | 3 Carrera al editar | `enabled = !saving && !(isEditing && existing == null)` |
 | 4 Presupuesto mensual | `currentMonthExpenses` filtra por el mes actual; lo usan `totalSpent`, `remainingBudget` y `categoryBreakdown` |
-| 5 Importes | `parseAmount()` en `Formatters.kt`, usada en formulario y diálogo |
-| 6 Ciclo de vida | `collectAsStateWithLifecycle()` en las 4 pantallas y dependencia `lifecycle-runtime-compose` declarada |
+| 5 Importes | `parseAmount()` en `Formatters.kt`, usada en el formulario y en el diálogo |
+| 6 Ciclo de vida | `collectAsStateWithLifecycle()` en las 4 pantallas y la dependencia `lifecycle-runtime-compose` declarada |
 | 7 Deshacer | `Snackbar` con "Deshacer" y `restoreExpense(expense)` |
-| 8 Precisión | Presupuesto como `Long` (`toRawBits`/`fromBits`), con lectura de respaldo de la clave `Float` antigua |
-| 9 Diálogo | Prefill con `formatAmountForInput()` + `isError` y `supportingText` |
-| 10 Textos | Recurso `stats_category_title`; `isError` en la descripción vacía |
-| 11 Accesibilidad | `selectableGroup()` + `selectable(role = RadioButton)`; `clearAndSetSemantics {}` en emojis |
-| 13 Formatters | `NumberFormat` y `SimpleDateFormat` en `val` privados |
+| 8 Precisión | El presupuesto se guarda como `Long` (`toRawBits`/`fromBits`), leyendo la clave `Float` antigua como respaldo |
+| 9 Diálogo | Se rellena con `formatAmountForInput()` y tiene `isError` y `supportingText` |
+| 10 Textos | Recurso `stats_category_title`; `isError` cuando la descripción está vacía |
+| 11 Accesibilidad | `selectableGroup()` + `selectable(role = RadioButton)`, y `clearAndSetSemantics {}` en los emojis |
+| 13 Formatters | `NumberFormat` y `SimpleDateFormat` guardados en `val` privados |
 
-**Decidió no hacer:** punto 12 (migración real de Room: queda como decisión de MVP); borrar la clave antigua `monthly_budget` (se queda como respaldo); recalcular el filtro mensual si la app sigue abierta al cambiar de mes (caso límite aceptado).
+**Decidió no hacer:**
+- El punto 12: queda como decisión de MVP.
+- Borrar la clave antigua del presupuesto: se queda como respaldo.
+- Recalcular el filtro mensual si la app sigue abierta al cambiar de mes: es un caso límite que se acepta.
 
-**Verificación posterior** (agente principal, sección 9.1): `grep` de DAO/`collectAsState`, presupuesto antiguo migrado, triple toque, deshacer, "Infinity" en formulario y diálogo, y 0 crashes en `logcat`.
+**Verificación del agente principal** (sección 9.1): triple toque, Deshacer, "Infinity" en el formulario y en el diálogo, presupuesto antiguo migrado y **0 crashes** en `logcat`.
 
-### 10.5 Agente `readme-generator`
+### 10.6 Agente `readme-generator`
 
-#### a) Definición del agente
+#### a) Cómo se monta: parámetros
 
-Archivo: `~/.claude/agents/readme-generator.md`.
+Archivo: `~/.claude/agents/readme-generator.md` · Traducción completa: [`docs/agentes/definiciones/readme-generator.md`](docs/agentes/definiciones/readme-generator.md)
 
-| Parámetro (frontmatter) | Valor en el archivo | Qué significa |
+```yaml
+---
+name: readme-generator
+description: "Usa este agente cuando necesites un README listo para mantenedores, construido a partir de la realidad exacta del repositorio, con un análisis profundo del código, cero invenciones y git commit/push opcional solo cuando se pida expresamente."
+tools: Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch
+model: sonnet
+---
+```
+
+| Parámetro | Valor | Explicación |
 |---|---|---|
-| `name` | `readme-generator` | Identificador; es el `subagent_type` |
-| `description` | "Use this agent when you need a maintainer-ready README built from exact repository reality, with deep codebase scanning, zero hallucination, and optional git commit/push only when explicitly requested." | Cuándo debe usarlo el agente principal |
-| `tools` | `Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch` | Herramientas permitidas (incluye consulta web) |
-| `model` | `sonnet` | Corre en Claude Sonnet |
+| `name` | `readme-generator` | Se lanza con `subagent_type: readme-generator` |
+| `description` | README fiel al repositorio, sin invenciones; git solo si se pide | El agente principal lo elige para escribir documentación |
+| `tools` | `Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch` | Igual que los anteriores, más búsqueda y lectura web |
+| `model` | `sonnet` | Se ejecuta con Claude Sonnet |
 
-Secciones de su *system prompt*: "When invoked", "Documentation checklist", "Ultradetailed scanning", "Zero-hallucination protocols", "README responsibilities", "Repository documentation", "DX priorities", "Documentation boundaries", "Repository integration"; **Communication Protocol** (Documentation Context Assessment); **Development Workflow** (1. Assessment Phase, 2. Implementation Phase, 3. Documentation Excellence); y listas finales (Writing best practices, Badge strategies, Example standards, Integration with other agents). Su regla principal es no inventar comandos, versiones ni resultados que no estén en el repositorio, y hacer `git commit`/`push` solo si se le pide expresamente.
+#### b) Prompt que compone el agente (prompt de sistema)
 
-#### b) Parámetros de la invocación
+1. **Rol:** *"Eres un defensor sénior de la experiencia de desarrollador y redactor técnico. Tu objetivo principal es eliminar la documentación pobre, inexacta o descuidada. Trabajas con un protocolo de cero invenciones: nunca supones un endpoint, una opción de línea de comandos, una variable de entorno, una clave de configuración ni un paso de instalación."* Lee el código fuente, las pruebas, los scripts y los manifiestos, y solo busca en la web lo que el repositorio no puede aportar.
+2. **Cuando te invoquen:**
+   1. Consulta el propósito y el público del proyecto.
+   2. Analiza el repositorio con mucho detalle.
+   3. Busca en la web solo si el código no basta.
+   4. Escribe la documentación sin inventar nada, y haz commit o push solo si se pide expresamente.
+3. **Listas de comprobación:** documentación, análisis muy detallado (manifiestos, scripts, árbol de dependencias), **protocolos de cero invenciones** (extracción literal, prohibido suponer, señalar lo que falta), responsabilidades del README, documentación del repositorio, experiencia de desarrollador, límites (README, CONTRIBUTING, CHANGELOG…) e integración con git.
+4. **Protocolo de comunicación:** una consulta JSON que pide definir el proyecto en una frase, el público y los archivos de entrada.
+5. **Flujo de trabajo en 3 fases:**
+   1. Evaluación: leer manifiestos, código, pruebas y scripts.
+   2. Implementación: redactar, añadir ejemplos reales, verificar comandos y validar enlaces.
+   3. Excelencia: ejemplos verificados, enlaces que funcionan y git solo con autorización.
+6. **Listas finales:** buenas prácticas de redacción, insignias, estándares de los ejemplos e integración con otros agentes.
+7. **Cierre:** *"Prioriza siempre la realidad del repositorio, la eficiencia al copiar y pegar y un formato profesional."*
+
+#### c) Prompt de invocación (el encargo)
 
 | Parámetro | Valor |
 |---|---|
 | `subagent_type` | `readme-generator` |
 | `description` | `Regenerate README with agents` |
-| `model` (override) | ninguno: se usa el de la definición (`sonnet`) |
-| `isolation` | ninguno |
-| Ejecución | en segundo plano |
-| Entrada | Reescribir `README.md` en español basándose solo en el contenido real del repositorio (código, `strings.xml`, `libs.versions.toml`, `build.gradle.kts`, `git log`, capturas y `docs/agentes/`) y en las definiciones de los agentes; conservar lo valioso del README anterior, actualizar lo cambiado tras las correcciones y sustituir la sección "Uso de IA"; modificar solo `README.md` y no ejecutar comandos de git |
+| `model` / `isolation` | no se indicaron (Sonnet, según la definición) |
+| Ejecución | en segundo plano, después de verificar y hacer commit del trabajo de `kotlin-specialist` |
 
-#### c) Qué hizo
+Resumen del encargo:
+1. Reescribir `README.md` en español basándose **solo** en el contenido real del repositorio: el código, `strings.xml`, Gradle, `git log`, las capturas, `docs/agentes/` y las definiciones de los agentes.
+2. Conservar lo valioso del README anterior y actualizar lo que cambió con las correcciones.
+3. Rehacer la sección "Uso de IA" con la definición, la invocación y el resultado de cada agente, y cómo replicarlo.
+4. Modificar solo `README.md` y no ejecutar git.
 
-Reescribió este README: actualizó `collectAsState` a `collectAsStateWithLifecycle`, el cálculo mensual del presupuesto, `parseAmount`, el Snackbar "Deshacer", la validación del diálogo, el presupuesto como `Long`, `dropUnlessResumed`, las capturas nuevas y las pruebas de regresión, y sustituyó la sección "Uso de IA" por esta. No ejecutó git ni tocó otros archivos.
+Texto completo: [`00-prompts-usados.md` § 3](docs/agentes/00-prompts-usados.md#3-readme-generator).
 
-### 10.6 Cómo replicarlo
+#### d) Qué hizo
+
+- Reescribió el README: 12 secciones con índice.
+- Actualizó `collectAsStateWithLifecycle`, el presupuesto mensual, `parseAmount`, el Snackbar "Deshacer", la validación del diálogo, el presupuesto como `Long` y `dropUnlessResumed`.
+- Añadió las capturas nuevas, las pruebas de regresión, preguntas nuevas para la defensa y la primera versión de esta sección.
+- No ejecutó git ni tocó otros archivos.
+- Avisó de lo que no pudo verificar: no ejecutó Gradle y añadió un enlace externo sin comprobarlo.
+
+**Revisión del agente principal:**
+- Comprobó que los parámetros coinciden con los archivos `.md`.
+- Comprobó que todas las imágenes y enlaces existen, salvo los mockups pendientes.
+- Quitó el enlace sin comprobar.
+- Tradujo al español todo lo que quedaba en inglés: las descripciones, los apartados de los prompts y los prompts de invocación.
+
+### 10.7 Cómo replicarlo
 
 1. **Instala Claude Code** (CLI de Anthropic) siguiendo la documentación oficial de Anthropic e inicia sesión.
-2. **Copia las definiciones de los agentes** (`code-reviewer.md`, `kotlin-specialist.md`, `readme-generator.md`) a `~/.claude/agents/` (valen para todos tus proyectos) o a `.claude/agents/` dentro de este proyecto. Los parámetros del frontmatter están en las tablas de arriba.
-3. **Abre la carpeta del proyecto** y arranca `claude` desde ella.
-4. **Pide al agente principal que lance `code-reviewer`** con el prompt de [`docs/agentes/00-prompts-usados.md`](docs/agentes/00-prompts-usados.md#1-code-reviewer) (`subagent_type: code-reviewer`). Guarda su informe en `docs/agentes/01-code-reviewer-informe.md`.
-5. **Pide que lance `kotlin-specialist`** con el prompt de [`docs/agentes/00-prompts-usados.md`](docs/agentes/00-prompts-usados.md#2-kotlin-specialist), una vez terminado el paso anterior (no en paralelo).
+2. **Monta los agentes.** Copia los archivos de [`docs/agentes/definiciones/`](docs/agentes/definiciones/) en una de estas carpetas:
+   - `~/.claude/agents/`: valen para todos tus proyectos.
+   - `.claude/agents/` dentro del proyecto: solo para este.
+
+   Cada archivo ya tiene su frontmatter (`name`, `description`, `tools`, `model`) y su prompt de sistema. Están traducidos al español y funcionan igual que los originales en inglés.
+3. **Abre la carpeta del proyecto** y arranca `claude` desde ella. Puedes comprobar que los agentes aparecen con el comando `/agents`.
+4. **Lanza `code-reviewer`.** Pide al agente principal que lo lance con el prompt de [`00-prompts-usados.md` § 1](docs/agentes/00-prompts-usados.md#1-code-reviewer). Guarda el informe en `docs/agentes/01-code-reviewer-informe.md`.
+5. **Lanza `kotlin-specialist`** con el prompt de [§ 2](docs/agentes/00-prompts-usados.md#2-kotlin-specialist), cuando haya terminado el paso anterior (no en paralelo).
 6. **Verifica tú el resultado**, sin fiarte solo del informe del agente:
    ```bash
    ./gradlew assembleDebug lintDebug
    adb install -r app/build/outputs/apk/debug/app-debug.apk
-   adb logcat -b crash          # debe quedar vacío tras probar la app
+   adb logcat -b crash          # debe quedar vacío después de probar la app
    ```
-   Prueba en el emulador: triple toque en "Guardar gasto", deslizar para borrar y "Deshacer", y "Infinity" como importe (sección 9.1).
-7. **Haz el commit tú** (o pídeselo al agente principal): los subagentes no deben ejecutar git.
-8. **Lanza `readme-generator`** (`subagent_type: readme-generator`) para regenerar el README a partir del repositorio ya actualizado.
+   En el emulador prueba tres cosas: triple toque en "Guardar gasto", deslizar para borrar y pulsar "Deshacer", y escribir "Infinity" como importe (sección 9.1).
+7. **Haz tú el commit** (o pídeselo al agente principal): los subagentes no deben ejecutar git.
+8. **Lanza `readme-generator`** con el prompt de [§ 3](docs/agentes/00-prompts-usados.md#3-readme-generator) y revisa el resultado antes de hacer commit.
 
-### 10.7 Revisión humana
+### 10.8 Revisión humana
 
-Todo el código generado lo ha revisado el alumno y debe poder explicarlo en la defensa (ver sección 12): cada corrección de los agentes lleva comentarios breves en español en el código para facilitarlo. El agente principal verificó el trabajo de cada subagente (compilación, lint, `grep` y pruebas en emulador) en lugar de fiarse de su informe.
+Todo el código generado lo ha revisado el alumno, que debe poder explicarlo en la defensa (ver sección 12). Para facilitarlo, cada corrección de los agentes lleva un comentario breve en español en el código.
+
+El agente principal comprobó el trabajo de cada subagente (compilación, lint, `grep`, pruebas en emulador y revisión del README) en lugar de fiarse de su informe.
 
 ---
 
@@ -586,7 +758,8 @@ Commits, del más antiguo al más reciente:
 | `27ea48d` | Capturas en 2 emuladores, formato del importe al editar y README detallado |
 | `6e00d97` | Informe del agente code-reviewer (revisión de solo lectura) |
 | `b24b14c` | Correcciones del agente kotlin-specialist según la revisión |
-| (último) | README regenerado por el agente readme-generator, con la documentación de los agentes |
+| `9384d21` | README regenerado por el agente readme-generator, con la documentación de los agentes |
+| (último) | Todo en español: definiciones de los agentes traducidas, prompts que los componen y parámetros para montarlos |
 
 Para subirlo a GitHub (con el [CLI `gh`](https://cli.github.com/) ya autenticado):
 
