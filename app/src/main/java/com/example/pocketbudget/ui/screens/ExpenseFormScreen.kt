@@ -52,6 +52,7 @@ import com.example.pocketbudget.data.ExpenseCategory
 import com.example.pocketbudget.data.ExpenseEntity
 import com.example.pocketbudget.ui.navigation.Screen
 import com.example.pocketbudget.ui.theme.PocketBudgetTheme
+import com.example.pocketbudget.ui.util.formatAmountForInput
 import com.example.pocketbudget.ui.viewmodel.BudgetViewModel
 import kotlinx.coroutines.flow.flowOf
 
@@ -102,7 +103,7 @@ fun ExpenseFormContent(
     LaunchedEffect(existing) {
         if (existing != null && !prefilled) {
             title = existing.title
-            amountText = existing.amount.toString()
+            amountText = formatAmountForInput(existing.amount)
             selectedCategory = ExpenseCategory.fromKey(existing.category)
             isRecurring = existing.isRecurring
             prefilled = true

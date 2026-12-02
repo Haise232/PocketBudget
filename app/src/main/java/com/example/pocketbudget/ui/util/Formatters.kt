@@ -14,3 +14,7 @@ fun formatCurrency(amount: Double): String =
 /** Formatea un timestamp en milisegundos como fecha legible. */
 fun formatDate(millis: Long): String =
     SimpleDateFormat("dd MMM yyyy, HH:mm", spanishLocale).format(Date(millis))
+
+/** Importe para un campo de texto editable, sin símbolo (p. ej. 20.0 -> "20,00"). */
+fun formatAmountForInput(amount: Double): String =
+    String.format(spanishLocale, "%.2f", amount)
